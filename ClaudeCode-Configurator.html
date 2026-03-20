@@ -1,0 +1,1347 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClaudeCode Configurator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        claude: { 50:'#fdf8f0',100:'#f9edd9',200:'#f3d9b1',300:'#ecc080',400:'#e4a24e',500:'#de8c2c',600:'#cf7322',700:'#ac591e',800:'#8a4820',900:'#703c1d' },
+                        dark: { 50:'#f7f7f8',100:'#ececf1',200:'#d9d9e3',300:'#c5c5d2',400:'#acacbe',500:'#8e8ea0',600:'#6e6e80',700:'#4a4a5a',800:'#343541',900:'#202123',950:'#1a1a2e' }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family:'Inter',sans-serif; background:#1a1a2e; color:#ececf1; height:100vh; overflow:hidden; }
+        ::-webkit-scrollbar { width:6px; }
+        ::-webkit-scrollbar-track { background:#202123; }
+        ::-webkit-scrollbar-thumb { background:#4a4a5a; border-radius:3px; }
+        ::-webkit-scrollbar-thumb:hover { background:#6e6e80; }
+        .app-layout { display:grid; grid-template-columns:260px 1fr 340px; grid-template-rows:56px 1fr; height:100vh; }
+        .app-header { grid-column:1/-1; }
+        .sidebar { grid-column:1; overflow-y:auto; }
+        .main-content { grid-column:2; overflow-y:auto; }
+        .preview-panel { grid-column:3; overflow-y:auto; }
+        .nav-item.active { background:rgba(222,140,44,0.1); border-left:3px solid #de8c2c; }
+        .nav-item.active .nav-icon { color:#de8c2c; }
+        .nav-item.active .nav-label { color:#ececf1; }
+        .toggle-switch { position:relative; width:44px; height:24px; background:#4a4a5a; border-radius:12px; cursor:pointer; transition:all 0.3s; flex-shrink:0; }
+        .toggle-switch::after { content:''; position:absolute; top:2px; left:2px; width:20px; height:20px; background:#ececf1; border-radius:50%; transition:all 0.3s; }
+        .toggle-switch.active { background:#de8c2c; }
+        .toggle-switch.active::after { left:22px; }
+        .code-block { font-family:'JetBrains Mono',monospace; font-size:0.75rem; line-height:1.5; background:#1a1a2e; border:1px solid #343541; border-radius:8px; padding:1rem; overflow-x:auto; white-space:pre-wrap; word-break:break-all; color:#c5c5d2; }
+        .preset-card { transition:all 0.2s; cursor:pointer; }
+        .preset-card:hover { transform:translateY(-1px); box-shadow:0 4px 12px rgba(0,0,0,0.3); }
+        .preset-card.selected { border-color:#de8c2c; background:rgba(222,140,44,0.08); }
+        .tree-item { font-family:'JetBrains Mono',monospace; font-size:0.75rem; padding:2px 0; color:#acacbe; }
+        .tree-item .folder { color:#e4a24e; }
+        .tree-item .file { color:#68d391; }
+        input:focus,textarea:focus,select:focus { outline:none; border-color:#de8c2c; box-shadow:0 0 0 3px rgba(222,140,44,0.15); }
+        @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+        .fade-in { animation:fadeIn 0.3s ease-out; }
+        @media(max-width:1200px){ .app-layout{grid-template-columns:220px 1fr 300px;} }
+        @media(max-width:900px){
+            .app-layout{grid-template-columns:1fr;grid-template-rows:56px auto 1fr;}
+            .sidebar{grid-column:1;display:flex;overflow-x:auto;overflow-y:hidden;flex-direction:row;padding:0.5rem!important;gap:0.25rem!important;}
+            .sidebar .nav-item{flex-direction:row;padding:0.5rem 0.75rem!important;white-space:nowrap;border-left:none!important;border-bottom:3px solid transparent;}
+            .sidebar .nav-item.active{border-left:none!important;border-bottom-color:#de8c2c;}
+            .preview-panel{display:none;}
+        }
+        .badge { display:inline-flex; align-items:center; padding:2px 8px; border-radius:9999px; font-size:0.65rem; font-weight:600; text-transform:uppercase; letter-spacing:0.05em; }
+        .welcome-fullwidth { grid-column:2/4; }
+        .diagram-node { transition:all 0.3s ease; cursor:pointer; }
+        .diagram-node:hover { filter:brightness(1.2); transform:translateY(-2px); }
+        .diagram-line { stroke:#4a4a5a; stroke-width:1.5; stroke-dasharray:6 3; }
+        .diagram-line-solid { stroke:#de8c2c; stroke-width:2; opacity:0.5; }
+        .glow-pulse { animation:glowPulse 3s ease-in-out infinite; }
+        @keyframes glowPulse { 0%,100%{opacity:0.4} 50%{opacity:0.8} }
+        .flow-arrow { animation:flowDash 1.5s linear infinite; }
+        @keyframes flowDash { to{stroke-dashoffset:-18} }
+        .hero-gradient { background:radial-gradient(ellipse at 50% 0%,rgba(222,140,44,0.08) 0%,transparent 60%); }
+        .step-card { transition:all 0.3s; border:1px solid #343541; }
+        .step-card:hover { border-color:#de8c2c; background:rgba(222,140,44,0.04); transform:translateY(-2px); }
+        /* Toast */
+        .toast { position:fixed; bottom:24px; right:24px; z-index:9999; padding:12px 20px; border-radius:10px; font-size:0.85rem; font-weight:500; transform:translateY(80px); opacity:0; transition:all 0.4s ease; pointer-events:none; }
+        .toast.show { transform:translateY(0); opacity:1; }
+        .toast.success { background:#065f46; color:#6ee7b7; border:1px solid #10b981; }
+        .toast.error { background:#7f1d1d; color:#fca5a5; border:1px solid #ef4444; }
+        .toast.info { background:#1e3a5f; color:#93c5fd; border:1px solid #3b82f6; }
+        /* Drop zone */
+        .drop-zone { border:2px dashed #4a4a5a; transition:all 0.3s; }
+        .drop-zone.drag-over { border-color:#de8c2c; background:rgba(222,140,44,0.05); }
+        /* Audit drawer */
+        .audit-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:100; opacity:0; pointer-events:none; transition:opacity 0.3s; }
+        .audit-overlay.open { opacity:1; pointer-events:auto; }
+        .audit-drawer { position:fixed; top:0; right:0; width:520px; max-width:90vw; height:100vh; background:#202123; border-left:1px solid #4a4a5a; z-index:101; transform:translateX(100%); transition:transform 0.35s ease; overflow-y:auto; padding:1.5rem; }
+        .audit-drawer.open { transform:translateX(0); }
+        .tip-card { border-left:3px solid; padding:0.75rem 1rem; border-radius:0 8px 8px 0; margin-bottom:0.75rem; }
+        .tip-card.tip-success { border-color:#10b981; background:rgba(16,185,129,0.06); }
+        .tip-card.tip-warning { border-color:#f59e0b; background:rgba(245,158,11,0.06); }
+        .tip-card.tip-error { border-color:#ef4444; background:rgba(239,68,68,0.06); }
+        .tip-card.tip-info { border-color:#3b82f6; background:rgba(59,130,246,0.06); }
+        .tip-tag { display:inline-block; padding:1px 6px; border-radius:4px; font-size:0.6rem; font-weight:600; text-transform:uppercase; letter-spacing:0.04em; margin-right:6px; }
+        .score-ring { width:80px; height:80px; }
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <!-- HEADER -->
+        <header class="app-header bg-dark-900 border-b border-dark-700 flex items-center justify-between px-6">
+            <div class="flex items-center gap-3">
+                <svg width="32" height="32" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="8" fill="#de8c2c" fill-opacity="0.15"/><path d="M16 6C10.48 6 6 10.48 6 16s4.48 10 10 10 10-4.48 10-10S21.52 6 16 6zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z" fill="#de8c2c"/></svg>
+                <div>
+                    <h1 class="text-base font-semibold text-dark-100">ClaudeCode Configurator</h1>
+                    <p class="text-xs text-dark-500">Visual configuration builder for Claude Code</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <span class="badge bg-claude-600/20 text-claude-400">v2.0</span>
+                <span class="badge bg-emerald-600/20 text-emerald-400">Claude Code 2026</span>
+            </div>
+        </header>
+
+        <!-- SIDEBAR -->
+        <nav class="sidebar bg-dark-900 border-r border-dark-700 p-3 flex flex-col gap-1">
+            <div onclick="switchTab('welcome')" class="nav-item active flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer hover:bg-dark-800 transition-all" data-tab="welcome">
+                <svg class="nav-icon w-4 h-4 text-dark-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-4 0a1 1 0 01-1-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 01-1 1h-2z"/></svg>
+                <span class="nav-label text-sm text-dark-400">Accueil</span>
+            </div>
+            <div class="border-b border-dark-700 my-1"></div>
+            <div onclick="switchTab('general')" class="nav-item flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer hover:bg-dark-800 transition-all" data-tab="general">
+                <svg class="nav-icon w-4 h-4 text-dark-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+                <span class="nav-label text-sm text-dark-400">General & CLAUDE.md</span>
+            </div>
+            <div onclick="switchTab('settings')" class="nav-item flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer hover:bg-dark-800 transition-all" data-tab="settings">
+                <svg class="nav-icon w-4 h-4 text-dark-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span class="nav-label text-sm text-dark-400">Settings & Permissions</span>
+            </div>
+            <div onclick="switchTab('rules')" class="nav-item flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer hover:bg-dark-800 transition-all" data-tab="rules">
+                <svg class="nav-icon w-4 h-4 text-dark-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                <span class="nav-label text-sm text-dark-400">Rules Designer</span>
+            </div>
+            <div onclick="switchTab('commands')" class="nav-item flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer hover:bg-dark-800 transition-all" data-tab="commands">
+                <svg class="nav-icon w-4 h-4 text-dark-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                <span class="nav-label text-sm text-dark-400">Commands / Skills</span>
+            </div>
+            <div onclick="switchTab('mcp')" class="nav-item flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer hover:bg-dark-800 transition-all" data-tab="mcp">
+                <svg class="nav-icon w-4 h-4 text-dark-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"/></svg>
+                <span class="nav-label text-sm text-dark-400">MCP Servers</span>
+            </div>
+            <div onclick="switchTab('hooks')" class="nav-item flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer hover:bg-dark-800 transition-all" data-tab="hooks">
+                <svg class="nav-icon w-4 h-4 text-dark-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                <span class="nav-label text-sm text-dark-400">Hooks</span>
+            </div>
+
+            <div class="mt-auto pt-4 border-t border-dark-700 space-y-2">
+                <button onclick="generateConfig()" class="w-full py-3 px-4 bg-claude-600 hover:bg-claude-700 text-white font-semibold rounded-lg transition-all hover:shadow-lg hover:shadow-claude-600/20 flex items-center justify-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    Generer .zip
+                </button>
+                <button onclick="openAudit()" class="w-full py-2 px-4 bg-dark-800 hover:bg-dark-700 text-dark-300 text-xs font-medium rounded-lg transition-all border border-dark-700 flex items-center justify-center gap-2">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    Auditer la config
+                </button>
+                <div class="flex gap-2">
+                    <label class="flex-1 py-1.5 px-3 bg-dark-800 hover:bg-dark-700 text-dark-400 text-xs font-medium rounded-lg transition-all cursor-pointer text-center border border-dark-700">
+                        <input type="file" accept=".zip" class="hidden" onchange="importConfig(event)">
+                        Importer .zip
+                    </label>
+                    <button onclick="resetAll()" class="py-1.5 px-3 bg-dark-800 hover:bg-red-900/30 text-dark-500 hover:text-red-400 text-xs font-medium rounded-lg transition-all border border-dark-700">Reset</button>
+                </div>
+            </div>
+        </nav>
+
+        <!-- MAIN CONTENT -->
+        <main class="main-content bg-dark-950 p-6">
+
+            <!-- TAB: WELCOME -->
+            <div id="tab-welcome" class="tab-content fade-in">
+                <div class="hero-gradient rounded-2xl p-1">
+                <div class="text-center mb-8 pt-4">
+                    <div class="inline-flex items-center gap-2 px-3 py-1 bg-claude-600/10 border border-claude-700/30 rounded-full mb-4">
+                        <div class="w-2 h-2 bg-claude-500 rounded-full glow-pulse"></div>
+                        <span class="text-xs font-medium text-claude-400">Claude Code Configuration Builder</span>
+                    </div>
+                    <h2 class="text-2xl font-bold text-dark-100 mb-2">Configurez votre environnement Claude Code</h2>
+                    <p class="text-sm text-dark-400 max-w-2xl mx-auto">Generez visuellement tous les fichiers de configuration necessaires pour l'extension Claude Code dans VS Code. Configurez, previewez, exportez.</p>
+                </div>
+
+                <!-- ARCHITECTURE DIAGRAM -->
+                <div class="mb-8">
+                    <svg viewBox="0 0 900 410" class="w-full max-w-4xl mx-auto" style="max-height:380px;">
+                        <defs>
+                            <filter id="glow"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+                            <linearGradient id="grad-orange" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#de8c2c" stop-opacity="0.2"/><stop offset="100%" stop-color="#ac591e" stop-opacity="0.05"/></linearGradient>
+                            <linearGradient id="grad-blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4a90d9" stop-opacity="0.15"/><stop offset="100%" stop-color="#2d5a8c" stop-opacity="0.05"/></linearGradient>
+                            <linearGradient id="grad-green" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#48bb78" stop-opacity="0.15"/><stop offset="100%" stop-color="#2f855a" stop-opacity="0.05"/></linearGradient>
+                            <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6" fill="#de8c2c" opacity="0.6"/></marker>
+                        </defs>
+                        <pattern id="dots" x="0" y="0" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="0.5" fill="#343541"/></pattern>
+                        <rect width="900" height="410" fill="url(#dots)" rx="12"/>
+                        <!-- Hub -->
+                        <rect x="340" y="10" width="220" height="70" rx="12" fill="#202123" stroke="#de8c2c" stroke-width="2" filter="url(#glow)"/>
+                        <text x="450" y="37" text-anchor="middle" fill="#de8c2c" font-size="13" font-weight="700" font-family="Inter">VS Code + Claude Code</text>
+                        <text x="450" y="57" text-anchor="middle" fill="#8e8ea0" font-size="10" font-family="Inter">Extension IA agentique</text>
+                        <!-- Arrows -->
+                        <line x1="380" y1="80" x2="130" y2="130" class="diagram-line flow-arrow" marker-end="url(#arrowhead)"/>
+                        <line x1="420" y1="80" x2="330" y2="130" class="diagram-line flow-arrow" marker-end="url(#arrowhead)"/>
+                        <line x1="450" y1="80" x2="450" y2="130" class="diagram-line flow-arrow" marker-end="url(#arrowhead)"/>
+                        <line x1="480" y1="80" x2="580" y2="130" class="diagram-line flow-arrow" marker-end="url(#arrowhead)"/>
+                        <line x1="520" y1="80" x2="770" y2="130" class="diagram-line flow-arrow" marker-end="url(#arrowhead)"/>
+                        <text x="450" y="108" text-anchor="middle" fill="#6e6e80" font-size="9" font-family="Inter" font-style="italic">charge automatiquement au demarrage</text>
+                        <!-- Nodes -->
+                        <g class="diagram-node" onclick="switchTab('general')">
+                            <rect x="40" y="130" width="180" height="80" rx="10" fill="url(#grad-orange)" stroke="#de8c2c" stroke-width="1.5" stroke-opacity="0.5"/>
+                            <text x="130" y="156" text-anchor="middle" fill="#ececf1" font-size="12" font-weight="600" font-family="Inter">CLAUDE.md</text>
+                            <text x="130" y="174" text-anchor="middle" fill="#8e8ea0" font-size="9" font-family="Inter">Instructions principales</text>
+                            <text x="130" y="200" text-anchor="middle" fill="#de8c2c" font-size="8" font-family="Inter" opacity="0.7">Onglet: General</text>
+                        </g>
+                        <g class="diagram-node" onclick="switchTab('settings')">
+                            <rect x="240" y="130" width="180" height="80" rx="10" fill="url(#grad-blue)" stroke="#4a90d9" stroke-width="1.5" stroke-opacity="0.5"/>
+                            <text x="330" y="156" text-anchor="middle" fill="#ececf1" font-size="12" font-weight="600" font-family="Inter">settings.json</text>
+                            <text x="330" y="174" text-anchor="middle" fill="#8e8ea0" font-size="9" font-family="Inter">Permissions, env, hooks</text>
+                            <text x="330" y="200" text-anchor="middle" fill="#4a90d9" font-size="8" font-family="Inter" opacity="0.7">Onglet: Settings</text>
+                        </g>
+                        <g class="diagram-node" onclick="switchTab('rules')">
+                            <rect x="360" y="240" width="180" height="80" rx="10" fill="url(#grad-green)" stroke="#48bb78" stroke-width="1.5" stroke-opacity="0.5"/>
+                            <text x="450" y="266" text-anchor="middle" fill="#ececf1" font-size="12" font-weight="600" font-family="Inter">.claude/rules/</text>
+                            <text x="450" y="284" text-anchor="middle" fill="#8e8ea0" font-size="9" font-family="Inter">Regles contextuelles</text>
+                            <text x="450" y="310" text-anchor="middle" fill="#48bb78" font-size="8" font-family="Inter" opacity="0.7">Onglet: Rules Designer</text>
+                        </g>
+                        <g class="diagram-node" onclick="switchTab('commands')">
+                            <rect x="490" y="130" width="180" height="80" rx="10" fill="url(#grad-orange)" stroke="#e4a24e" stroke-width="1.5" stroke-opacity="0.5"/>
+                            <text x="580" y="156" text-anchor="middle" fill="#ececf1" font-size="12" font-weight="600" font-family="Inter">commands/ &amp; skills/</text>
+                            <text x="580" y="174" text-anchor="middle" fill="#8e8ea0" font-size="9" font-family="Inter">Slash commands custom</text>
+                            <text x="580" y="200" text-anchor="middle" fill="#e4a24e" font-size="8" font-family="Inter" opacity="0.7">Onglet: Commands</text>
+                        </g>
+                        <g class="diagram-node" onclick="switchTab('mcp')">
+                            <rect x="680" y="130" width="180" height="80" rx="10" fill="url(#grad-blue)" stroke="#9f7aea" stroke-width="1.5" stroke-opacity="0.5"/>
+                            <text x="770" y="156" text-anchor="middle" fill="#ececf1" font-size="12" font-weight="600" font-family="Inter">.mcp.json</text>
+                            <text x="770" y="174" text-anchor="middle" fill="#8e8ea0" font-size="9" font-family="Inter">Serveurs MCP externes</text>
+                            <text x="770" y="200" text-anchor="middle" fill="#9f7aea" font-size="8" font-family="Inter" opacity="0.7">Onglet: MCP Servers</text>
+                        </g>
+                        <g class="diagram-node" onclick="switchTab('hooks')">
+                            <rect x="140" y="240" width="180" height="80" rx="10" fill="url(#grad-blue)" stroke="#f6ad55" stroke-width="1.5" stroke-opacity="0.5"/>
+                            <text x="230" y="266" text-anchor="middle" fill="#ececf1" font-size="12" font-weight="600" font-family="Inter">Hooks</text>
+                            <text x="230" y="284" text-anchor="middle" fill="#8e8ea0" font-size="9" font-family="Inter">Scripts automatiques</text>
+                            <text x="230" y="310" text-anchor="middle" fill="#f6ad55" font-size="8" font-family="Inter" opacity="0.7">Onglet: Hooks</text>
+                        </g>
+                        <line x1="330" y1="210" x2="280" y2="240" class="diagram-line" stroke-opacity="0.3"/>
+                        <line x1="330" y1="210" x2="400" y2="240" class="diagram-line" stroke-opacity="0.3"/>
+                        <!-- ZIP -->
+                        <g class="diagram-node" onclick="generateConfig()">
+                            <rect x="600" y="260" width="220" height="60" rx="12" fill="#202123" stroke="#48bb78" stroke-width="2"/>
+                            <text x="710" y="285" text-anchor="middle" fill="#48bb78" font-size="12" font-weight="700" font-family="Inter">Export ZIP</text>
+                            <text x="710" y="303" text-anchor="middle" fill="#8e8ea0" font-size="9" font-family="Inter">Decompresser a la racine du projet</text>
+                        </g>
+                        <line x1="540" y1="285" x2="600" y2="288" class="diagram-line-solid flow-arrow" marker-end="url(#arrowhead)" stroke-dasharray="6 3"/>
+                        <!-- Legend -->
+                        <rect x="30" y="360" width="840" height="40" rx="8" fill="#202123" fill-opacity="0.6"/>
+                        <text x="50" y="384" fill="#6e6e80" font-size="9" font-family="Inter">Racine:</text>
+                        <text x="95" y="384" fill="#68d391" font-size="9" font-family="JetBrains Mono">CLAUDE.md  .mcp.json</text>
+                        <circle cx="240" cy="381" r="2" fill="#4a4a5a"/>
+                        <text x="255" y="384" fill="#6e6e80" font-size="9" font-family="Inter">.claude/</text>
+                        <text x="300" y="384" fill="#e4a24e" font-size="9" font-family="JetBrains Mono">settings.json  rules/  commands/  skills/</text>
+                        <circle cx="580" cy="381" r="2" fill="#4a4a5a"/>
+                        <text x="595" y="384" fill="#6e6e80" font-size="9" font-family="Inter" font-style="italic">Cliquez sur un noeud pour acceder a l'onglet</text>
+                    </svg>
+                </div>
+                <!-- Steps -->
+                <div class="mb-8">
+                    <h3 class="text-sm font-semibold text-dark-400 uppercase tracking-wider text-center mb-4">Comment ca marche</h3>
+                    <div class="grid grid-cols-3 gap-4 max-w-3xl mx-auto">
+                        <div class="step-card rounded-xl p-4 bg-dark-800/50 text-center">
+                            <div class="w-10 h-10 rounded-full bg-claude-600/15 flex items-center justify-center mx-auto mb-3"><span class="text-claude-400 font-bold text-sm">1</span></div>
+                            <h4 class="text-sm font-semibold text-dark-200 mb-1">Configurez</h4>
+                            <p class="text-xs text-dark-500 leading-relaxed">Parcourez les onglets pour personnaliser : instructions, permissions, regles, commandes, skills, MCP et hooks.</p>
+                        </div>
+                        <div class="step-card rounded-xl p-4 bg-dark-800/50 text-center">
+                            <div class="w-10 h-10 rounded-full bg-claude-600/15 flex items-center justify-center mx-auto mb-3"><span class="text-claude-400 font-bold text-sm">2</span></div>
+                            <h4 class="text-sm font-semibold text-dark-200 mb-1">Previewez</h4>
+                            <p class="text-xs text-dark-500 leading-relaxed">Le panneau de droite affiche en temps reel l'arborescence et le contenu de chaque fichier genere.</p>
+                        </div>
+                        <div class="step-card rounded-xl p-4 bg-dark-800/50 text-center">
+                            <div class="w-10 h-10 rounded-full bg-claude-600/15 flex items-center justify-center mx-auto mb-3"><span class="text-claude-400 font-bold text-sm">3</span></div>
+                            <h4 class="text-sm font-semibold text-dark-200 mb-1">Exportez</h4>
+                            <p class="text-xs text-dark-500 leading-relaxed">Telechargez le ZIP, decompressez a la racine du projet. Claude Code detecte tout automatiquement.</p>
+                        </div>
+                    </div>
+                </div>
+                <!-- Feature cards -->
+                <div class="grid grid-cols-2 gap-3 max-w-3xl mx-auto mb-6">
+                    <div onclick="switchTab('general')" class="step-card rounded-lg p-3 bg-dark-800/30 cursor-pointer flex items-start gap-3">
+                        <div class="w-8 h-8 rounded-lg bg-orange-500/10 flex items-center justify-center flex-shrink-0 mt-0.5"><svg class="w-4 h-4 text-claude-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg></div>
+                        <div><h4 class="text-sm font-medium text-dark-200">CLAUDE.md</h4><p class="text-xs text-dark-500">Le cerveau du projet. Instructions de build, style, architecture.</p></div>
+                    </div>
+                    <div onclick="switchTab('settings')" class="step-card rounded-lg p-3 bg-dark-800/30 cursor-pointer flex items-start gap-3">
+                        <div class="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center flex-shrink-0 mt-0.5"><svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/></svg></div>
+                        <div><h4 class="text-sm font-medium text-dark-200">Settings & Permissions</h4><p class="text-xs text-dark-500">Commandes autorisees/interdites, variables d'env, mode de permission.</p></div>
+                    </div>
+                    <div onclick="switchTab('rules')" class="step-card rounded-lg p-3 bg-dark-800/30 cursor-pointer flex items-start gap-3">
+                        <div class="w-8 h-8 rounded-lg bg-green-500/10 flex items-center justify-center flex-shrink-0 mt-0.5"><svg class="w-4 h-4 text-green-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg></div>
+                        <div><h4 class="text-sm font-medium text-dark-200">Rules Designer</h4><p class="text-xs text-dark-500">Regles contextuelles selon les fichiers manipules. 10 presets inclus.</p></div>
+                    </div>
+                    <div onclick="switchTab('commands')" class="step-card rounded-lg p-3 bg-dark-800/30 cursor-pointer flex items-start gap-3">
+                        <div class="w-8 h-8 rounded-lg bg-yellow-500/10 flex items-center justify-center flex-shrink-0 mt-0.5"><svg class="w-4 h-4 text-yellow-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg></div>
+                        <div><h4 class="text-sm font-medium text-dark-200">Commands & Skills</h4><p class="text-xs text-dark-500">Slash commands (/commit, /review) + Skills modernes avec SKILL.md.</p></div>
+                    </div>
+                    <div onclick="switchTab('mcp')" class="step-card rounded-lg p-3 bg-dark-800/30 cursor-pointer flex items-start gap-3">
+                        <div class="w-8 h-8 rounded-lg bg-purple-500/10 flex items-center justify-center flex-shrink-0 mt-0.5"><svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"/></svg></div>
+                        <div><h4 class="text-sm font-medium text-dark-200">MCP Servers</h4><p class="text-xs text-dark-500">GitHub, PostgreSQL, Brave Search, Context7. Outils en temps reel.</p></div>
+                    </div>
+                    <div onclick="switchTab('hooks')" class="step-card rounded-lg p-3 bg-dark-800/30 cursor-pointer flex items-start gap-3">
+                        <div class="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center flex-shrink-0 mt-0.5"><svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></div>
+                        <div><h4 class="text-sm font-medium text-dark-200">Hooks</h4><p class="text-xs text-dark-500">Prettier auto, lint, tests en continu. Scripts sur evenements Claude.</p></div>
+                    </div>
+                </div>
+                <div class="text-center pb-4">
+                    <button onclick="switchTab('general')" class="px-6 py-2.5 bg-claude-600 hover:bg-claude-700 text-white font-semibold rounded-lg transition-all hover:shadow-lg hover:shadow-claude-600/20 text-sm">Commencer la configuration</button>
+                </div>
+                </div>
+            </div>
+
+            <!-- TAB: GENERAL -->
+            <div id="tab-general" class="tab-content hidden fade-in">
+                <h2 class="text-lg font-semibold text-dark-100 mb-1">General & CLAUDE.md</h2>
+                <p class="text-sm text-dark-500 mb-6">Fichier d'instructions principal charge automatiquement par Claude Code. Gardez-le sous 200 lignes.</p>
+                <div class="space-y-6">
+                    <div>
+                        <label class="block text-sm font-medium text-dark-300 mb-2">Nom du projet</label>
+                        <input type="text" id="projectName" value="Mon Projet" placeholder="Nom du projet" class="w-full px-4 py-2.5 bg-dark-800 border border-dark-700 rounded-lg text-dark-100 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-dark-300 mb-2">Contenu du CLAUDE.md</label>
+                        <p class="text-xs text-dark-500 mb-2">Utilisez <code class="bg-dark-800 px-1 rounded">@chemin/fichier</code> pour importer d'autres fichiers.</p>
+                        <textarea id="claudeMdContent" rows="16" class="w-full px-4 py-3 bg-dark-800 border border-dark-700 rounded-lg text-dark-100 text-sm font-mono leading-relaxed resize-y" placeholder="# Mon Projet..."></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-dark-300 mb-2">Emplacement du CLAUDE.md</label>
+                        <div class="flex gap-4">
+                            <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="claudeMdLocation" value="root" checked class="accent-claude-500"><span class="text-sm text-dark-300">Racine <code class="text-xs bg-dark-800 px-1 py-0.5 rounded">./CLAUDE.md</code></span></label>
+                            <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="claudeMdLocation" value="dotclaude" class="accent-claude-500"><span class="text-sm text-dark-300">Dossier <code class="text-xs bg-dark-800 px-1 py-0.5 rounded">.claude/CLAUDE.md</code></span></label>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-dark-300 mb-3">Templates rapides</label>
+                        <div class="grid grid-cols-3 gap-3">
+                            <button onclick="if(confirm('Remplacer le contenu actuel ?'))loadClaudeMdTemplate('fullstack')" class="p-3 bg-dark-800 border border-dark-700 rounded-lg hover:border-claude-600 transition-all text-left"><div class="text-sm font-medium text-dark-200">Fullstack</div><div class="text-xs text-dark-500 mt-1">React + Node.js + DB</div></button>
+                            <button onclick="if(confirm('Remplacer le contenu actuel ?'))loadClaudeMdTemplate('python')" class="p-3 bg-dark-800 border border-dark-700 rounded-lg hover:border-claude-600 transition-all text-left"><div class="text-sm font-medium text-dark-200">Python</div><div class="text-xs text-dark-500 mt-1">FastAPI / Django</div></button>
+                            <button onclick="if(confirm('Remplacer le contenu actuel ?'))loadClaudeMdTemplate('minimal')" class="p-3 bg-dark-800 border border-dark-700 rounded-lg hover:border-claude-600 transition-all text-left"><div class="text-sm font-medium text-dark-200">Minimal</div><div class="text-xs text-dark-500 mt-1">Essentiel seulement</div></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: SETTINGS -->
+            <div id="tab-settings" class="tab-content hidden fade-in">
+                <h2 class="text-lg font-semibold text-dark-100 mb-1">Settings & Permissions</h2>
+                <p class="text-sm text-dark-500 mb-6">Fichier <code class="bg-dark-800 px-1 py-0.5 rounded">.claude/settings.json</code> (partage, commite). Surcharge possible via <code class="bg-dark-800 px-1 py-0.5 rounded">settings.local.json</code>.</p>
+                <div class="space-y-6">
+                    <div>
+                        <label class="block text-sm font-medium text-dark-300 mb-2">Mode de permission par defaut</label>
+                        <select id="permissionMode" class="w-full px-4 py-2.5 bg-dark-800 border border-dark-700 rounded-lg text-dark-100 text-sm">
+                            <option value="default">default - Demande a chaque premier usage</option>
+                            <option value="acceptEdits">acceptEdits - Auto-accepte les edits de fichiers</option>
+                            <option value="plan">plan - Mode lecture seule</option>
+                            <option value="dontAsk">dontAsk - Auto-refuse sauf pre-approuve (CI/CD)</option>
+                            <option value="bypassPermissions">bypassPermissions - Pas de prompts (dangereux)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-dark-300 mb-2">Permissions "Allow" (auto-approuvees)</label>
+                        <p class="text-xs text-dark-500 mb-2">Une regle par ligne. Syntaxe: <code class="bg-dark-800 px-1 rounded">Tool(pattern)</code></p>
+                        <textarea id="allowRules" rows="6" class="w-full px-4 py-3 bg-dark-800 border border-dark-700 rounded-lg text-dark-100 text-sm font-mono resize-y" placeholder="Read&#10;Bash(npm run *)&#10;Bash(git status)&#10;Bash(git diff *)&#10;Edit(src/**)&#10;Glob&#10;Grep"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-dark-300 mb-2">Permissions "Deny" (interdites)</label>
+                        <textarea id="denyRules" rows="4" class="w-full px-4 py-3 bg-dark-800 border border-dark-700 rounded-lg text-dark-100 text-sm font-mono resize-y" placeholder="Bash(rm -rf *)&#10;Bash(curl * | bash)&#10;Bash(sudo *)"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-dark-300 mb-2">Variables d'environnement</label>
+                        <textarea id="envVars" rows="3" class="w-full px-4 py-3 bg-dark-800 border border-dark-700 rounded-lg text-dark-100 text-sm font-mono resize-y" placeholder="NODE_ENV=development&#10;DEBUG=false"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-dark-300 mb-3">Options</label>
+                        <div class="space-y-3">
+                            <div class="flex items-center justify-between p-3 bg-dark-800 rounded-lg">
+                                <div><div class="text-sm text-dark-200">Auto Memory</div><div class="text-xs text-dark-500">Memorise le contexte entre sessions</div></div>
+                                <div class="toggle-switch active" onclick="toggleSetting(this,'autoMemory')" data-setting="autoMemory"></div>
+                            </div>
+                            <div class="flex items-center justify-between p-3 bg-dark-800 rounded-lg">
+                                <div><div class="text-sm text-dark-200">Generer settings.local.json</div><div class="text-xs text-dark-500">Fichier personnel non-commite + .gitignore</div></div>
+                                <div class="toggle-switch" onclick="toggleSetting(this,'localSettings')" data-setting="localSettings"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB: RULES -->
+            <div id="tab-rules" class="tab-content hidden fade-in">
+                <h2 class="text-lg font-semibold text-dark-100 mb-1">Rules Designer</h2>
+                <p class="text-sm text-dark-500 mb-6">Regles dans <code class="bg-dark-800 px-1 py-0.5 rounded">.claude/rules/</code> avec frontmatter YAML <code class="bg-dark-800 px-1 py-0.5 rounded">paths:</code> pour le ciblage conditionnel.</p>
+                <div class="mb-8">
+                    <h3 class="text-sm font-semibold text-dark-300 mb-3 uppercase tracking-wider">Presets</h3>
+                    <div class="grid grid-cols-2 gap-3" id="rulesPresets"></div>
+                </div>
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-sm font-semibold text-dark-300 uppercase tracking-wider">Regles personnalisees</h3>
+                        <button onclick="addCustomRule()" class="px-3 py-1.5 bg-claude-600 hover:bg-claude-700 text-white text-xs font-medium rounded-lg transition-all">+ Ajouter</button>
+                    </div>
+                    <div id="customRules" class="space-y-4"></div>
+                </div>
+            </div>
+
+            <!-- TAB: COMMANDS / SKILLS -->
+            <div id="tab-commands" class="tab-content hidden fade-in">
+                <h2 class="text-lg font-semibold text-dark-100 mb-1">Commands & Skills</h2>
+                <p class="text-sm text-dark-500 mb-6">
+                    <strong>Commands</strong> (legacy) : fichiers <code class="bg-dark-800 px-1 py-0.5 rounded">.claude/commands/*.md</code> invocables via <code class="bg-dark-800 px-1 py-0.5 rounded">/nom</code>.
+                    <strong>Skills</strong> (moderne) : dossiers <code class="bg-dark-800 px-1 py-0.5 rounded">.claude/skills/&lt;name&gt;/SKILL.md</code> avec frontmatter complet.
+                </p>
+
+                <!-- COMMANDS SECTION -->
+                <div class="mb-8">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-sm font-semibold text-dark-300 uppercase tracking-wider">Commands (slash)</h3>
+                        <button onclick="addCommand()" class="px-3 py-1.5 bg-claude-600 hover:bg-claude-700 text-white text-xs font-medium rounded-lg transition-all">+ Ajouter</button>
+                    </div>
+                    <div class="mb-4 flex flex-wrap gap-2">
+                        <button onclick="addCommandPreset('commit')" class="px-3 py-1.5 bg-dark-800 border border-dark-700 rounded-lg text-xs text-dark-300 hover:border-claude-600 transition-all">Commit conventionnel</button>
+                        <button onclick="addCommandPreset('review')" class="px-3 py-1.5 bg-dark-800 border border-dark-700 rounded-lg text-xs text-dark-300 hover:border-claude-600 transition-all">Code Review</button>
+                        <button onclick="addCommandPreset('refactor')" class="px-3 py-1.5 bg-dark-800 border border-dark-700 rounded-lg text-xs text-dark-300 hover:border-claude-600 transition-all">Refactor</button>
+                        <button onclick="addCommandPreset('test')" class="px-3 py-1.5 bg-dark-800 border border-dark-700 rounded-lg text-xs text-dark-300 hover:border-claude-600 transition-all">Generate Tests</button>
+                        <button onclick="addCommandPreset('doc')" class="px-3 py-1.5 bg-dark-800 border border-dark-700 rounded-lg text-xs text-dark-300 hover:border-claude-600 transition-all">Documentation</button>
+                    </div>
+                    <div id="commandsList" class="space-y-4"></div>
+                </div>
+
+                <!-- SKILLS SECTION -->
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-sm font-semibold text-dark-300 uppercase tracking-wider">Skills (moderne)</h3>
+                        <button onclick="addSkill()" class="px-3 py-1.5 bg-claude-600 hover:bg-claude-700 text-white text-xs font-medium rounded-lg transition-all">+ Ajouter</button>
+                    </div>
+                    <p class="text-xs text-dark-500 mb-3">Chaque skill genere un dossier <code class="bg-dark-800 px-1 rounded">.claude/skills/&lt;name&gt;/SKILL.md</code> avec frontmatter YAML complet.</p>
+                    <div id="skillsList" class="space-y-4"></div>
+                </div>
+            </div>
+
+            <!-- TAB: MCP -->
+            <div id="tab-mcp" class="tab-content hidden fade-in">
+                <h2 class="text-lg font-semibold text-dark-100 mb-1">MCP Servers</h2>
+                <p class="text-sm text-dark-500 mb-6">Fichier <code class="bg-dark-800 px-1 py-0.5 rounded">.mcp.json</code> a la racine du projet.</p>
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-sm font-semibold text-dark-300 uppercase tracking-wider">Serveurs</h3>
+                    <button onclick="addMCPServer()" class="px-3 py-1.5 bg-claude-600 hover:bg-claude-700 text-white text-xs font-medium rounded-lg transition-all">+ Ajouter</button>
+                </div>
+                <div class="mb-6 flex flex-wrap gap-2">
+                    <button onclick="addMCPPreset('github')" class="px-3 py-1.5 bg-dark-800 border border-dark-700 rounded-lg text-xs text-dark-300 hover:border-claude-600 transition-all">GitHub</button>
+                    <button onclick="addMCPPreset('filesystem')" class="px-3 py-1.5 bg-dark-800 border border-dark-700 rounded-lg text-xs text-dark-300 hover:border-claude-600 transition-all">Filesystem</button>
+                    <button onclick="addMCPPreset('postgres')" class="px-3 py-1.5 bg-dark-800 border border-dark-700 rounded-lg text-xs text-dark-300 hover:border-claude-600 transition-all">PostgreSQL</button>
+                    <button onclick="addMCPPreset('context7')" class="px-3 py-1.5 bg-dark-800 border border-dark-700 rounded-lg text-xs text-dark-300 hover:border-claude-600 transition-all">Context7</button>
+                    <button onclick="addMCPPreset('brave')" class="px-3 py-1.5 bg-dark-800 border border-dark-700 rounded-lg text-xs text-dark-300 hover:border-claude-600 transition-all">Brave Search</button>
+                    <button onclick="addMCPPreset('puppeteer')" class="px-3 py-1.5 bg-dark-800 border border-dark-700 rounded-lg text-xs text-dark-300 hover:border-claude-600 transition-all">Puppeteer</button>
+                </div>
+                <div id="mcpServersList" class="space-y-4"></div>
+            </div>
+
+            <!-- TAB: HOOKS -->
+            <div id="tab-hooks" class="tab-content hidden fade-in">
+                <h2 class="text-lg font-semibold text-dark-100 mb-1">Hooks</h2>
+                <p class="text-sm text-dark-500 mb-6">Scripts dans <code class="bg-dark-800 px-1 py-0.5 rounded">.claude/settings.json</code>. Les hooks recoivent les donnees en JSON sur stdin (tool_name, tool_input, etc.).</p>
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-sm font-semibold text-dark-300 uppercase tracking-wider">Event Hooks</h3>
+                    <button onclick="addHook()" class="px-3 py-1.5 bg-claude-600 hover:bg-claude-700 text-white text-xs font-medium rounded-lg transition-all">+ Ajouter</button>
+                </div>
+                <div class="mb-4 p-3 bg-dark-800/50 border border-dark-700 rounded-lg">
+                    <p class="text-xs text-dark-400">Les hooks de type <strong>command</strong> recoivent un JSON sur stdin contenant <code class="bg-dark-900 px-1 rounded">tool_name</code>, <code class="bg-dark-900 px-1 rounded">tool_input</code>, <code class="bg-dark-900 px-1 rounded">session_id</code>. Le script doit parser ce JSON. Les presets generent des scripts <code class="bg-dark-900 px-1 rounded">.claude/hooks/</code> prets a l'emploi.</p>
+                </div>
+                <div class="mb-6 flex flex-wrap gap-2">
+                    <button onclick="addHookPreset('prettier')" class="px-3 py-1.5 bg-dark-800 border border-dark-700 rounded-lg text-xs text-dark-300 hover:border-claude-600 transition-all">Auto-format (Prettier)</button>
+                    <button onclick="addHookPreset('lint')" class="px-3 py-1.5 bg-dark-800 border border-dark-700 rounded-lg text-xs text-dark-300 hover:border-claude-600 transition-all">Lint on Edit</button>
+                    <button onclick="addHookPreset('test')" class="px-3 py-1.5 bg-dark-800 border border-dark-700 rounded-lg text-xs text-dark-300 hover:border-claude-600 transition-all">Auto-test on Edit</button>
+                </div>
+                <div id="hooksList" class="space-y-4"></div>
+            </div>
+        </main>
+
+        <!-- PREVIEW PANEL -->
+        <aside class="preview-panel bg-dark-900 border-l border-dark-700 p-4 flex flex-col">
+            <h3 class="text-sm font-semibold text-dark-300 mb-3 uppercase tracking-wider">Apercu en direct</h3>
+            <div class="mb-4 p-3 bg-dark-950 rounded-lg border border-dark-700">
+                <div class="text-xs font-semibold text-dark-400 mb-2 uppercase tracking-wider">Arborescence</div>
+                <div id="fileTree" class="space-y-0.5"></div>
+            </div>
+            <div class="flex-1 flex flex-col min-h-0">
+                <div class="flex items-center justify-between mb-2">
+                    <div class="text-xs font-semibold text-dark-400 uppercase tracking-wider">Preview</div>
+                    <select id="previewFileSelect" onchange="updatePreview()" class="bg-dark-800 border border-dark-700 rounded text-xs text-dark-300 px-2 py-1">
+                        <option value="CLAUDE.md">CLAUDE.md</option>
+                    </select>
+                </div>
+                <div class="flex-1 overflow-auto"><pre id="previewContent" class="code-block h-full"></pre></div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- AUDIT DRAWER -->
+    <div id="auditOverlay" class="audit-overlay" onclick="closeAudit()"></div>
+    <div id="auditDrawer" class="audit-drawer">
+        <div class="flex items-center justify-between mb-4">
+            <h2 class="text-lg font-semibold text-dark-100">Audit de configuration</h2>
+            <button onclick="closeAudit()" class="text-dark-500 hover:text-dark-200 transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg></button>
+        </div>
+        <div id="auditScore" class="flex items-center gap-4 mb-6 p-4 bg-dark-800/50 rounded-xl border border-dark-700"></div>
+        <div id="auditResults"></div>
+    </div>
+
+    <!-- TOAST -->
+    <div id="toast" class="toast"></div>
+
+    <script>
+    // ============================================================
+    // XSS PROTECTION
+    // ============================================================
+    function esc(str) {
+        const d = document.createElement('div');
+        d.textContent = str;
+        return d.innerHTML;
+    }
+
+    // ============================================================
+    // TOAST
+    // ============================================================
+    function showToast(msg, type = 'success') {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.className = 'toast ' + type;
+        requestAnimationFrame(() => t.classList.add('show'));
+        setTimeout(() => t.classList.remove('show'), 3000);
+    }
+
+    // ============================================================
+    // STATE
+    // ============================================================
+    const state = {
+        selectedPresets: new Set(),
+        customRules: [],
+        commands: [],
+        skills: [],
+        mcpServers: [],
+        hooks: [],
+        settings: { autoMemory: true, localSettings: false }
+    };
+
+    function saveState() {
+        try {
+            const s = { ...state, selectedPresets: [...state.selectedPresets] };
+            localStorage.setItem('claudeCodeConfig', JSON.stringify(s));
+        } catch(e) {}
+    }
+
+    function loadState() {
+        try {
+            const raw = localStorage.getItem('claudeCodeConfig');
+            if (!raw) return;
+            const s = JSON.parse(raw);
+            state.selectedPresets = new Set(s.selectedPresets || []);
+            state.customRules = s.customRules || [];
+            state.commands = s.commands || [];
+            state.skills = s.skills || [];
+            state.mcpServers = s.mcpServers || [];
+            state.hooks = s.hooks || [];
+            state.settings = s.settings || { autoMemory: true, localSettings: false };
+        } catch(e) {}
+    }
+
+    function toggleSetting(el, key) {
+        el.classList.toggle('active');
+        state.settings[key] = el.classList.contains('active');
+        saveState(); updateFileTree(); updatePreview();
+    }
+
+    function resetAll() {
+        if (!confirm('Supprimer toute la configuration en cours ?')) return;
+        localStorage.removeItem('claudeCodeConfig');
+        location.reload();
+    }
+
+    // ============================================================
+    // RULE PRESETS
+    // ============================================================
+    const rulePresets = [
+        { id:'no-rm-rf', name:'Interdire rm -rf', description:'Empeche les suppressions recursives dangereuses', icon:'&#x1f6e1;', filename:'safety-no-destructive.md',
+          content:'Ne jamais utiliser de commandes destructives comme `rm -rf`, `git reset --hard`, ou `git clean -fd` sans confirmation explicite de l\'utilisateur.\n\nEn cas de besoin de nettoyage, proposer une alternative sure et demander validation.' },
+        { id:'prettier', name:'Forcer Prettier', description:'Applique le formatage Prettier', icon:'&#x2728;', filename:'style-prettier.md', paths:['**/*.ts','**/*.tsx','**/*.js','**/*.jsx'],
+          content:'Apres chaque modification de fichier TypeScript ou JavaScript, s\'assurer que le code respecte la configuration Prettier du projet.\n\nNe pas reformater manuellement - laisser Prettier gerer le formatage.' },
+        { id:'changelog', name:'CHANGELOG', description:'Met a jour le CHANGELOG.md', icon:'&#x1f4cb;', filename:'workflow-changelog.md', paths:['CHANGELOG.md'],
+          content:'A chaque ajout ou correction, mettre a jour CHANGELOG.md.\n\nFormat Keep a Changelog:\n- Added / Changed / Fixed / Removed' },
+        { id:'tests', name:'Tests obligatoires', description:'Exige des tests pour chaque fonction', icon:'&#x1f9ea;', filename:'quality-tests-required.md', paths:['src/**/*.ts','src/**/*.tsx'],
+          content:'Chaque nouvelle fonction doit etre accompagnee de tests unitaires.\n\n- Fichier: `fichier.test.ts`\n- Couverture >= 80%\n- Utiliser describe/it' },
+        { id:'no-console', name:'Pas de console.log', description:'Interdit les console.log', icon:'&#x1f6ab;', filename:'style-no-console.md', paths:['src/**/*.ts','src/**/*.tsx','src/**/*.js'],
+          content:'Ne jamais laisser de `console.log` dans le code commite. Utiliser le logger du projet.' },
+        { id:'commit-conv', name:'Commits conventionnels', description:'Format Conventional Commits', icon:'&#x1f4dd;', filename:'git-conventional-commits.md',
+          content:'Format: `type(scope): description`\n\nTypes: feat, fix, docs, style, refactor, test, chore, perf, ci' },
+        { id:'security', name:'Securite OWASP', description:'OWASP Top 10', icon:'&#x1f512;', filename:'security-owasp.md',
+          content:'Verifier les vulnerabilites OWASP Top 10 : Injection, Auth, XSS, CSRF.\n\nValider tous les inputs. Requetes parametrees. Jamais de secrets en clair.' },
+        { id:'typescript-strict', name:'TypeScript Strict', description:'Typage strict', icon:'&#x1f4d8;', filename:'style-typescript-strict.md', paths:['**/*.ts','**/*.tsx'],
+          content:'- Ne jamais utiliser `any` (utiliser `unknown`)\n- Typer explicitement params et retours\n- Preferer interfaces aux types pour les objets' },
+        { id:'i18n', name:'i18n', description:'Pas de textes hardcodes', icon:'&#x1f30d;', filename:'style-i18n.md', paths:['src/components/**','src/pages/**'],
+          content:'Ne jamais hardcoder de texte UI. Utiliser le systeme i18n du projet.' },
+        { id:'api-errors', name:'Erreurs API', description:'Gestion d\'erreurs standardisee', icon:'&#x26a0;&#xfe0f;', filename:'api-error-handling.md', paths:['src/api/**','src/services/**'],
+          content:'Toute API externe: try/catch, logger, objet erreur type, timeout, retry si applicable.' }
+    ];
+
+    // ============================================================
+    // COMMAND PRESETS
+    // ============================================================
+    const commandPresets = {
+        commit: { name:'commit', description:'Genere un commit conventionnel', content:'Analyse git diff et genere un message de commit Conventional Commits.\n\nFormat: type(scope): description\nTypes: feat, fix, docs, style, refactor, test, chore\n\n$ARGUMENTS : type force (optionnel)' },
+        review: { name:'review', description:'Revue de code approfondie', content:'Revue de code sur les fichiers modifies.\n\n1. git diff --name-only\n2. Analyser: qualite, bugs, perf, securite\n3. Resume: positifs, a ameliorer, severite\n\n$ARGUMENTS : chemin optionnel' },
+        refactor: { name:'refactor', description:'Refactoring intelligent', content:'Analyser et refactorer le code cible.\n\n1. Identifier duplication, fonctions longues, couplage\n2. Proposer un plan\n3. Appliquer + verifier les tests\n\n$ARGUMENTS : fichier ou fonction' },
+        test: { name:'generate-tests', description:'Genere des tests unitaires', content:'Tests unitaires complets.\n\n1. Cas nominal, limites, erreurs\n2. Framework du projet\n3. Couverture > 80%\n\n$ARGUMENTS : fichier cible' },
+        doc: { name:'document', description:'Documentation du code', content:'Generer/mettre a jour la documentation.\n\n1. JSDoc/TSDoc\n2. Exemples d\'utilisation\n3. Types de params et retours\n\n$ARGUMENTS : fichier ou module' }
+    };
+
+    // ============================================================
+    // MCP PRESETS - VRAIS NOMS DE PACKAGES
+    // ============================================================
+    const mcpPresets = {
+        github: { name:'github', type:'stdio', command:'npx', args:'-y @modelcontextprotocol/server-github', env:'GITHUB_TOKEN=$GITHUB_TOKEN' },
+        filesystem: { name:'filesystem', type:'stdio', command:'npx', args:'-y @modelcontextprotocol/server-filesystem /path/to/allowed', env:'' },
+        postgres: { name:'postgres', type:'stdio', command:'npx', args:'-y @modelcontextprotocol/server-postgres', env:'DATABASE_URL=$DATABASE_URL' },
+        context7: { name:'context7', type:'stdio', command:'npx', args:'-y @upstash/context7-mcp@latest', env:'' },
+        brave: { name:'brave-search', type:'stdio', command:'npx', args:'-y @modelcontextprotocol/server-brave-search', env:'BRAVE_API_KEY=$BRAVE_API_KEY' },
+        puppeteer: { name:'puppeteer', type:'stdio', command:'npx', args:'-y @modelcontextprotocol/server-puppeteer', env:'' }
+    };
+
+    // ============================================================
+    // HOOK PRESETS - SCRIPTS CORRECTS (stdin JSON)
+    // ============================================================
+    const hookPresets = {
+        prettier: {
+            event:'PostToolUse', matcher:'Edit|Write', type:'command',
+            command:'bash .claude/hooks/format-prettier.sh',
+            script: { name:'format-prettier.sh', content:'#!/bin/bash\n# Hook: auto-format avec Prettier apres Edit/Write\n# Recoit le JSON du tool_input sur stdin\nINPUT=$(cat)\nFILE_PATH=$(echo "$INPUT" | grep -o \'"file_path"\\s*:\\s*"[^"]*"\' | head -1 | sed \'s/.*"file_path"\\s*:\\s*"\\(.*\\)"/\\1/\')\nif [ -n "$FILE_PATH" ] && [ -f "$FILE_PATH" ]; then\n  npx prettier --write "$FILE_PATH" 2>/dev/null\nfi\nexit 0' }
+        },
+        lint: {
+            event:'PostToolUse', matcher:'Edit|Write', type:'command',
+            command:'bash .claude/hooks/lint-eslint.sh',
+            script: { name:'lint-eslint.sh', content:'#!/bin/bash\n# Hook: ESLint auto-fix apres Edit/Write\nINPUT=$(cat)\nFILE_PATH=$(echo "$INPUT" | grep -o \'"file_path"\\s*:\\s*"[^"]*"\' | head -1 | sed \'s/.*"file_path"\\s*:\\s*"\\(.*\\)"/\\1/\')\nif [ -n "$FILE_PATH" ] && [ -f "$FILE_PATH" ]; then\n  npx eslint --fix "$FILE_PATH" 2>/dev/null\nfi\nexit 0' }
+        },
+        test: {
+            event:'PostToolUse', matcher:'Edit', type:'command',
+            command:'bash .claude/hooks/auto-test.sh',
+            script: { name:'auto-test.sh', content:'#!/bin/bash\n# Hook: lancer les tests lies au fichier modifie\nINPUT=$(cat)\nFILE_PATH=$(echo "$INPUT" | grep -o \'"file_path"\\s*:\\s*"[^"]*"\' | head -1 | sed \'s/.*"file_path"\\s*:\\s*"\\(.*\\)"/\\1/\')\nif [ -n "$FILE_PATH" ] && [ -f "$FILE_PATH" ]; then\n  npm test -- --findRelatedTests "$FILE_PATH" 2>/dev/null\nfi\nexit 0' }
+        }
+    };
+
+    // ============================================================
+    // CLAUDE.md TEMPLATES
+    // ============================================================
+    const claudeMdTemplates = {
+        fullstack: `# {{PROJECT_NAME}}\n\n## Build & Test\n- Install: \`npm install\`\n- Dev: \`npm run dev\`\n- Build: \`npm run build\`\n- Test: \`npm test\`\n- Lint: \`npm run lint\`\n\n## Code Style\n- TypeScript strict mode\n- 2 espaces pour l'indentation\n- Imports absolus via @/ alias\n- React functional components + hooks\n\n## Architecture\n- src/components/ : Composants React\n- src/pages/ : Routes\n- src/api/ : Endpoints\n- src/hooks/ : Custom hooks\n- src/utils/ : Utilitaires\n- src/types/ : Types partages\n\n## Regles\n- Tests unitaires pour la logique metier\n- Ne jamais commit sur main\n- Messages de commit conventionnels`,
+        python: `# {{PROJECT_NAME}}\n\n## Build & Test\n- Install: \`pip install -r requirements.txt\`\n- Dev: \`uvicorn main:app --reload\`\n- Test: \`pytest\`\n- Lint: \`ruff check .\`\n- Format: \`ruff format .\`\n\n## Code Style\n- Python 3.11+\n- Type hints obligatoires\n- Docstrings Google style\n\n## Architecture\n- app/api/ : Routes\n- app/models/ : Modeles\n- app/services/ : Logique metier\n- tests/ : Tests pytest\n\n## Regles\n- async/await pour les I/O\n- Valider avec Pydantic\n- Tests par endpoint`,
+        minimal: `# {{PROJECT_NAME}}\n\n## Build & Test\n- Install: \`npm install\`\n- Dev: \`npm run dev\`\n- Build: \`npm run build\`\n- Test: \`npm test\`\n\n## Regles\n- Code propre et lisible\n- Tests pour les nouvelles fonctionnalites\n- Pas de console.log en production`
+    };
+
+    // ============================================================
+    // TAB NAVIGATION
+    // ============================================================
+    function switchTab(tabName) {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+        document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+        document.getElementById('tab-' + tabName).classList.remove('hidden');
+        const navItem = document.querySelector(`[data-tab="${tabName}"]`);
+        if (navItem) navItem.classList.add('active');
+        const main = document.querySelector('.main-content');
+        const preview = document.querySelector('.preview-panel');
+        if (tabName === 'welcome') {
+            main.classList.add('welcome-fullwidth');
+            preview.style.display = 'none';
+        } else {
+            main.classList.remove('welcome-fullwidth');
+            preview.style.display = '';
+            updatePreview(); updateFileTree();
+        }
+    }
+
+    function loadClaudeMdTemplate(key) {
+        const name = document.getElementById('projectName').value || 'Mon Projet';
+        document.getElementById('claudeMdContent').value = claudeMdTemplates[key].replace(/\{\{PROJECT_NAME\}\}/g, name);
+        updatePreview(); saveState();
+    }
+
+    // ============================================================
+    // RULES
+    // ============================================================
+    function initRulesPresets() {
+        const c = document.getElementById('rulesPresets');
+        c.innerHTML = rulePresets.map(p => `
+            <div class="preset-card p-3 bg-dark-800 border border-dark-700 rounded-lg ${state.selectedPresets.has(p.id)?'selected':''}" onclick="togglePreset('${esc(p.id)}')">
+                <div class="flex items-start gap-2">
+                    <span class="text-lg">${p.icon}</span>
+                    <div class="flex-1">
+                        <div class="text-sm font-medium text-dark-200">${esc(p.name)}</div>
+                        <div class="text-xs text-dark-500 mt-0.5">${esc(p.description)}</div>
+                    </div>
+                    <div class="w-4 h-4 rounded border ${state.selectedPresets.has(p.id)?'bg-claude-600 border-claude-600':'border-dark-600'} flex items-center justify-center flex-shrink-0 mt-0.5">
+                        ${state.selectedPresets.has(p.id)?'<svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>':''}
+                    </div>
+                </div>
+            </div>`).join('');
+    }
+
+    function togglePreset(id) {
+        state.selectedPresets.has(id) ? state.selectedPresets.delete(id) : state.selectedPresets.add(id);
+        initRulesPresets(); updateFileTree(); updatePreview(); saveState();
+    }
+
+    function addCustomRule() {
+        state.customRules.push({ id:'cr-'+Date.now(), filename:'custom-rule.md', paths:'', content:'' });
+        renderCustomRules(); saveState();
+    }
+    function removeCustomRule(i) { state.customRules.splice(i,1); renderCustomRules(); updateFileTree(); saveState(); }
+    function updateCustomRule(i,field,val) { state.customRules[i][field]=val; updateFileTree(); saveState(); }
+
+    function renderCustomRules() {
+        document.getElementById('customRules').innerHTML = state.customRules.map((r,i) => `
+            <div class="p-4 bg-dark-800 border border-dark-700 rounded-lg">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold text-dark-400 uppercase">Regle #${i+1}</span>
+                    <button onclick="removeCustomRule(${i})" class="text-dark-500 hover:text-red-400"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg></button>
+                </div>
+                <div class="grid grid-cols-2 gap-3 mb-3">
+                    <div><label class="block text-xs text-dark-400 mb-1">Nom du fichier</label>
+                        <input type="text" value="${esc(r.filename)}" onchange="updateCustomRule(${i},'filename',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm" placeholder="ma-regle.md"></div>
+                    <div><label class="block text-xs text-dark-400 mb-1">Ciblage (glob, virgule)</label>
+                        <input type="text" value="${esc(r.paths)}" onchange="updateCustomRule(${i},'paths',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm" placeholder="src/**/*.ts"></div>
+                </div>
+                <div><label class="block text-xs text-dark-400 mb-1">Contenu Markdown</label>
+                    <textarea rows="4" onchange="updateCustomRule(${i},'content',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm font-mono resize-y" placeholder="Votre regle...">${esc(r.content)}</textarea></div>
+            </div>`).join('');
+    }
+
+    // ============================================================
+    // COMMANDS
+    // ============================================================
+    function addCommand() { state.commands.push({name:'',description:'',content:''}); renderCommands(); saveState(); }
+    function addCommandPreset(key) {
+        const p = commandPresets[key];
+        if (state.commands.some(c=>c.name===p.name)) { showToast('Commande deja ajoutee','info'); return; }
+        state.commands.push({...p}); renderCommands(); updateFileTree(); saveState();
+    }
+    function removeCommand(i) { state.commands.splice(i,1); renderCommands(); updateFileTree(); saveState(); }
+    function updateCommand(i,field,val) { state.commands[i][field]=val; if(field==='name'){renderCommands();updateFileTree();} saveState(); }
+
+    function renderCommands() {
+        document.getElementById('commandsList').innerHTML = state.commands.map((c,i) => `
+            <div class="p-4 bg-dark-800 border border-dark-700 rounded-lg">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold text-dark-400 uppercase">/${esc(c.name)||'...'}</span>
+                    <button onclick="removeCommand(${i})" class="text-dark-500 hover:text-red-400"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg></button>
+                </div>
+                <div class="grid grid-cols-2 gap-3 mb-3">
+                    <div><label class="block text-xs text-dark-400 mb-1">Nom (sans /)</label>
+                        <input type="text" value="${esc(c.name)}" onchange="updateCommand(${i},'name',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm"></div>
+                    <div><label class="block text-xs text-dark-400 mb-1">Description</label>
+                        <input type="text" value="${esc(c.description)}" onchange="updateCommand(${i},'description',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm"></div>
+                </div>
+                <div><label class="block text-xs text-dark-400 mb-1">Prompt ($ARGUMENTS pour les params)</label>
+                    <textarea rows="5" onchange="updateCommand(${i},'content',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm font-mono resize-y">${esc(c.content)}</textarea></div>
+            </div>`).join('');
+    }
+
+    // ============================================================
+    // SKILLS (MODERN)
+    // ============================================================
+    function addSkill() {
+        state.skills.push({ name:'', description:'', argumentHint:'', userInvocable:true, model:'', content:'' });
+        renderSkills(); saveState();
+    }
+    function removeSkill(i) { state.skills.splice(i,1); renderSkills(); updateFileTree(); saveState(); }
+    function updateSkill(i,field,val) { state.skills[i][field]=val; if(field==='name'){renderSkills();updateFileTree();} saveState(); }
+
+    function renderSkills() {
+        document.getElementById('skillsList').innerHTML = state.skills.map((s,i) => `
+            <div class="p-4 bg-dark-800 border border-dark-700 rounded-lg">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold text-dark-400 uppercase">Skill: ${esc(s.name)||'...'}</span>
+                    <button onclick="removeSkill(${i})" class="text-dark-500 hover:text-red-400"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg></button>
+                </div>
+                <div class="grid grid-cols-3 gap-3 mb-3">
+                    <div><label class="block text-xs text-dark-400 mb-1">Nom (lowercase, tirets)</label>
+                        <input type="text" value="${esc(s.name)}" onchange="updateSkill(${i},'name',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm" placeholder="deploy"></div>
+                    <div><label class="block text-xs text-dark-400 mb-1">Description</label>
+                        <input type="text" value="${esc(s.description)}" onchange="updateSkill(${i},'description',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm" placeholder="Quand utiliser ce skill"></div>
+                    <div><label class="block text-xs text-dark-400 mb-1">Argument hint</label>
+                        <input type="text" value="${esc(s.argumentHint)}" onchange="updateSkill(${i},'argumentHint',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm" placeholder="[env] [flag]"></div>
+                </div>
+                <div class="grid grid-cols-2 gap-3 mb-3">
+                    <div><label class="block text-xs text-dark-400 mb-1">Model (optionnel)</label>
+                        <select onchange="updateSkill(${i},'model',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm">
+                            <option value="" ${!s.model?'selected':''}>herite du parent</option>
+                            <option value="opus" ${s.model==='opus'?'selected':''}>opus</option>
+                            <option value="sonnet" ${s.model==='sonnet'?'selected':''}>sonnet</option>
+                            <option value="haiku" ${s.model==='haiku'?'selected':''}>haiku</option>
+                        </select></div>
+                    <div class="flex items-end pb-2"><label class="flex items-center gap-2 cursor-pointer">
+                        <input type="checkbox" ${s.userInvocable?'checked':''} onchange="updateSkill(${i},'userInvocable',this.checked)" class="accent-claude-500">
+                        <span class="text-xs text-dark-300">User-invocable (visible dans /)</span></label></div>
+                </div>
+                <div><label class="block text-xs text-dark-400 mb-1">Contenu SKILL.md ($ARGUMENTS, $0-$9)</label>
+                    <textarea rows="6" onchange="updateSkill(${i},'content',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm font-mono resize-y" placeholder="Instructions pour le skill...">${esc(s.content)}</textarea></div>
+            </div>`).join('');
+    }
+
+    // ============================================================
+    // MCP SERVERS
+    // ============================================================
+    function addMCPServer() { state.mcpServers.push({name:'',type:'stdio',command:'',args:'',env:''}); renderMCPServers(); saveState(); }
+    function addMCPPreset(key) {
+        const p = mcpPresets[key];
+        if (state.mcpServers.some(s=>s.name===p.name)) { showToast('Serveur deja ajoute','info'); return; }
+        state.mcpServers.push({...p}); renderMCPServers(); updateFileTree(); updatePreview(); saveState();
+    }
+    function removeMCPServer(i) { state.mcpServers.splice(i,1); renderMCPServers(); updateFileTree(); updatePreview(); saveState(); }
+    function updateMCP(i,field,val) { state.mcpServers[i][field]=val; if(field==='name'){renderMCPServers();updateFileTree();} saveState(); }
+
+    function renderMCPServers() {
+        document.getElementById('mcpServersList').innerHTML = state.mcpServers.map((s,i) => `
+            <div class="p-4 bg-dark-800 border border-dark-700 rounded-lg">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold text-dark-400 uppercase">${esc(s.name)||'Nouveau serveur'}</span>
+                    <button onclick="removeMCPServer(${i})" class="text-dark-500 hover:text-red-400"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg></button>
+                </div>
+                <div class="grid grid-cols-2 gap-3 mb-3">
+                    <div><label class="block text-xs text-dark-400 mb-1">Nom</label>
+                        <input type="text" value="${esc(s.name)}" onchange="updateMCP(${i},'name',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm"></div>
+                    <div><label class="block text-xs text-dark-400 mb-1">Type</label>
+                        <select onchange="updateMCP(${i},'type',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm">
+                            <option value="stdio" ${s.type==='stdio'?'selected':''}>stdio (local)</option>
+                            <option value="http" ${s.type==='http'?'selected':''}>http (remote)</option>
+                            <option value="sse" ${s.type==='sse'?'selected':''}>sse (streaming)</option>
+                        </select></div>
+                </div>
+                <div class="grid grid-cols-2 gap-3 mb-3">
+                    <div><label class="block text-xs text-dark-400 mb-1">Commande / URL</label>
+                        <input type="text" value="${esc(s.command)}" onchange="updateMCP(${i},'command',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm"></div>
+                    <div><label class="block text-xs text-dark-400 mb-1">Arguments</label>
+                        <input type="text" value="${esc(s.args)}" onchange="updateMCP(${i},'args',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm"></div>
+                </div>
+                <div><label class="block text-xs text-dark-400 mb-1">Variables d'env (CLE=valeur par ligne)</label>
+                    <textarea rows="2" onchange="updateMCP(${i},'env',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm font-mono resize-y">${esc(s.env)}</textarea></div>
+            </div>`).join('');
+    }
+
+    // ============================================================
+    // HOOKS
+    // ============================================================
+    function addHook() { state.hooks.push({event:'PostToolUse',matcher:'',type:'command',command:'',script:null}); renderHooks(); saveState(); }
+    function addHookPreset(key) {
+        const p = hookPresets[key];
+        state.hooks.push({...p, script: p.script ? {...p.script} : null});
+        renderHooks(); updatePreview(); saveState();
+    }
+    function removeHook(i) { state.hooks.splice(i,1); renderHooks(); updatePreview(); saveState(); }
+    function updateHook(i,field,val) { state.hooks[i][field]=val; renderHooks(); saveState(); }
+
+    function renderHooks() {
+        document.getElementById('hooksList').innerHTML = state.hooks.map((h,i) => `
+            <div class="p-4 bg-dark-800 border border-dark-700 rounded-lg">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-semibold text-dark-400 uppercase">${esc(h.event)} ${h.matcher?'('+esc(h.matcher)+')':''}</span>
+                    <button onclick="removeHook(${i})" class="text-dark-500 hover:text-red-400"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg></button>
+                </div>
+                <div class="grid grid-cols-3 gap-3 mb-3">
+                    <div><label class="block text-xs text-dark-400 mb-1">Evenement</label>
+                        <select onchange="updateHook(${i},'event',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm">
+                            ${['PreToolUse','PostToolUse','SessionStart','Stop','PostToolUseFailure','Notification','UserPromptSubmit','PreCompact','PostCompact'].map(e=>`<option value="${e}" ${h.event===e?'selected':''}>${e}</option>`).join('')}
+                        </select></div>
+                    <div><label class="block text-xs text-dark-400 mb-1">Matcher</label>
+                        <input type="text" value="${esc(h.matcher)}" onchange="updateHook(${i},'matcher',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm" placeholder="Edit|Write|Bash"></div>
+                    <div><label class="block text-xs text-dark-400 mb-1">Type</label>
+                        <select class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm"><option value="command">command (shell)</option></select></div>
+                </div>
+                <div><label class="block text-xs text-dark-400 mb-1">Commande</label>
+                    <input type="text" value="${esc(h.command)}" onchange="updateHook(${i},'command',this.value)" class="w-full px-3 py-2 bg-dark-900 border border-dark-600 rounded text-dark-200 text-sm font-mono" placeholder="bash .claude/hooks/mon-script.sh"></div>
+                ${h.script?`<div class="mt-2 p-2 bg-dark-900 rounded border border-dark-700"><div class="text-xs text-dark-500 mb-1">Script genere: .claude/hooks/${esc(h.script.name)}</div></div>`:''}
+            </div>`).join('');
+    }
+
+    // ============================================================
+    // FILE TREE
+    // ============================================================
+    function getFileList() {
+        const files = [];
+        const loc = document.querySelector('input[name="claudeMdLocation"]:checked')?.value || 'root';
+        if (loc === 'root') files.push({name:'CLAUDE.md',type:'file',depth:0,key:'CLAUDE.md'});
+        if (state.mcpServers.length > 0) files.push({name:'.mcp.json',type:'file',depth:0,key:'mcp.json'});
+        files.push({name:'.claude/',type:'folder',depth:0});
+        if (loc === 'dotclaude') files.push({name:'CLAUDE.md',type:'file',depth:1,key:'CLAUDE.md'});
+        files.push({name:'settings.json',type:'file',depth:1,key:'settings.json'});
+        if (state.settings.localSettings) {
+            files.push({name:'settings.local.json',type:'file',depth:1,key:'settings.local.json'});
+            files.push({name:'.gitignore',type:'file',depth:1,key:'gitignore'});
+        }
+        // Rules
+        if (state.selectedPresets.size > 0 || state.customRules.length > 0) {
+            files.push({name:'rules/',type:'folder',depth:1});
+            state.selectedPresets.forEach(id => {
+                const p = rulePresets.find(r=>r.id===id);
+                if (p) files.push({name:p.filename,type:'file',depth:2,key:'rule-'+id});
+            });
+            state.customRules.forEach((r,i) => { if(r.filename) files.push({name:r.filename,type:'file',depth:2,key:'custom-rule-'+i}); });
+        }
+        // Commands
+        if (state.commands.length > 0) {
+            files.push({name:'commands/',type:'folder',depth:1});
+            state.commands.forEach((c,i) => { if(c.name) files.push({name:c.name+'.md',type:'file',depth:2,key:'command-'+i}); });
+        }
+        // Skills
+        if (state.skills.length > 0) {
+            files.push({name:'skills/',type:'folder',depth:1});
+            state.skills.forEach((s,i) => {
+                if(s.name) {
+                    files.push({name:s.name+'/',type:'folder',depth:2});
+                    files.push({name:'SKILL.md',type:'file',depth:3,key:'skill-'+i});
+                }
+            });
+        }
+        // Hook scripts
+        const hookScripts = state.hooks.filter(h=>h.script);
+        if (hookScripts.length > 0) {
+            files.push({name:'hooks/',type:'folder',depth:1});
+            hookScripts.forEach(h => files.push({name:h.script.name,type:'file',depth:2,key:'hook-script-'+h.script.name}));
+        }
+        return files;
+    }
+
+    function updateFileTree() {
+        document.getElementById('fileTree').innerHTML = getFileList().map(f => {
+            const indent = f.depth * 16;
+            const icon = f.type === 'folder' ? '<span class="folder">&#x1f4c1;</span>' : '<span class="file">&#x1f4c4;</span>';
+            return `<div class="tree-item" style="padding-left:${indent}px">${icon} ${esc(f.name)}</div>`;
+        }).join('');
+        updatePreviewSelect();
+    }
+
+    function updatePreviewSelect() {
+        const sel = document.getElementById('previewFileSelect');
+        const files = getFileList().filter(f=>f.type==='file'&&f.key);
+        const cur = sel.value;
+        sel.innerHTML = files.map(f => `<option value="${esc(f.key)}">${esc(f.name)}</option>`).join('');
+        if ([...sel.options].some(o=>o.value===cur)) sel.value = cur;
+        updatePreview();
+    }
+
+    // ============================================================
+    // PREVIEW
+    // ============================================================
+    function updatePreview() {
+        const sel = document.getElementById('previewFileSelect');
+        const key = sel.value;
+        const pre = document.getElementById('previewContent');
+        let content = '';
+        if (key === 'CLAUDE.md') content = document.getElementById('claudeMdContent').value || '(vide)';
+        else if (key === 'settings.json') content = JSON.stringify(buildSettingsJson(), null, 2);
+        else if (key === 'settings.local.json') content = JSON.stringify({env:{},permissions:{allow:[]}}, null, 2);
+        else if (key === 'gitignore') content = 'settings.local.json';
+        else if (key === 'mcp.json') content = JSON.stringify(buildMcpJson(), null, 2);
+        else if (key.startsWith('rule-')) { const p=rulePresets.find(r=>r.id===key.replace('rule-','')); if(p) content=buildRuleFile(p); }
+        else if (key.startsWith('custom-rule-')) { const r=state.customRules[parseInt(key.replace('custom-rule-',''))]; if(r) content=buildCustomRuleFile(r); }
+        else if (key.startsWith('command-')) { const c=state.commands[parseInt(key.replace('command-',''))]; if(c) content=buildCommandFile(c); }
+        else if (key.startsWith('skill-')) { const s=state.skills[parseInt(key.replace('skill-',''))]; if(s) content=buildSkillFile(s); }
+        else if (key.startsWith('hook-script-')) { const h=state.hooks.find(x=>x.script&&x.script.name===key.replace('hook-script-','')); if(h) content=h.script.content; }
+        pre.textContent = content;
+    }
+
+    // ============================================================
+    // FILE BUILDERS
+    // ============================================================
+    function buildSettingsJson() {
+        const s = {};
+        const mode = document.getElementById('permissionMode').value;
+        if (mode !== 'default') s.defaultMode = mode;
+        const allow = document.getElementById('allowRules').value.trim();
+        const deny = document.getElementById('denyRules').value.trim();
+        const perms = {};
+        if (allow) perms.allow = allow.split('\n').map(r=>r.trim()).filter(Boolean);
+        if (deny) perms.deny = deny.split('\n').map(r=>r.trim()).filter(Boolean);
+        if (Object.keys(perms).length) s.permissions = perms;
+        const env = document.getElementById('envVars').value.trim();
+        if (env) { s.env = {}; env.split('\n').forEach(l => { const [k,...v]=l.split('='); if(k&&v.length) s.env[k.trim()]=v.join('=').trim(); }); }
+        if (!state.settings.autoMemory) s.autoMemoryEnabled = false;
+        if (state.hooks.length > 0) {
+            s.hooks = {};
+            state.hooks.forEach(h => {
+                if (!s.hooks[h.event]) s.hooks[h.event] = [];
+                const entry = { hooks: [{ type:h.type, command:h.command }] };
+                if (h.matcher) entry.matcher = h.matcher;
+                s.hooks[h.event].push(entry);
+            });
+        }
+        return s;
+    }
+
+    function buildMcpJson() {
+        const cfg = { mcpServers: {} };
+        state.mcpServers.forEach(s => {
+            if (!s.name) return;
+            const srv = { type: s.type };
+            if (s.type === 'stdio') { srv.command = s.command; if (s.args) srv.args = s.args.split(/\s+/); }
+            else srv.url = s.command;
+            if (s.env) { srv.env = {}; s.env.split('\n').forEach(l => { const [k,...v]=l.split('='); if(k&&v.length) srv.env[k.trim()]=v.join('=').trim(); }); }
+            cfg.mcpServers[s.name] = srv;
+        });
+        return cfg;
+    }
+
+    function buildRuleFile(p) {
+        let fm = '';
+        if (p.paths && p.paths.length) fm = `---\npaths:\n${p.paths.map(x=>'  - "'+x+'"').join('\n')}\n---\n\n`;
+        return fm + p.content;
+    }
+    function buildCustomRuleFile(r) {
+        let fm = '';
+        if (r.paths) { const ps = r.paths.split(',').map(x=>x.trim()).filter(Boolean); if(ps.length) fm=`---\npaths:\n${ps.map(x=>'  - "'+x+'"').join('\n')}\n---\n\n`; }
+        return fm + (r.content||'');
+    }
+    function buildCommandFile(c) { return `---\ndescription: ${c.description||'Custom command'}\n---\n\n${c.content||''}`; }
+    function buildSkillFile(s) {
+        let fm = `---\nname: ${s.name}\n`;
+        if (s.description) fm += `description: ${s.description}\n`;
+        if (s.argumentHint) fm += `argument-hint: ${s.argumentHint}\n`;
+        fm += `user-invocable: ${s.userInvocable}\n`;
+        if (s.model) fm += `model: ${s.model}\n`;
+        fm += `---\n\n`;
+        return fm + (s.content || '');
+    }
+
+    // ============================================================
+    // GENERATE ZIP
+    // ============================================================
+    async function generateConfig() {
+        try {
+            const zip = new JSZip();
+            const loc = document.querySelector('input[name="claudeMdLocation"]:checked')?.value || 'root';
+            const md = document.getElementById('claudeMdContent').value || '';
+            zip.file(loc==='root'?'CLAUDE.md':'.claude/CLAUDE.md', md);
+            zip.file('.claude/settings.json', JSON.stringify(buildSettingsJson(), null, 2));
+            // .gitignore + settings.local.json
+            if (state.settings.localSettings) {
+                zip.file('.claude/settings.local.json', JSON.stringify({env:{},permissions:{allow:[]}}, null, 2));
+                zip.file('.claude/.gitignore', 'settings.local.json\n');
+            }
+            // Rules
+            state.selectedPresets.forEach(id => { const p=rulePresets.find(r=>r.id===id); if(p) zip.file('.claude/rules/'+p.filename, buildRuleFile(p)); });
+            state.customRules.forEach(r => { if(r.filename&&r.content) zip.file('.claude/rules/'+r.filename, buildCustomRuleFile(r)); });
+            // Commands
+            state.commands.forEach(c => { if(c.name) zip.file('.claude/commands/'+c.name+'.md', buildCommandFile(c)); });
+            // Skills
+            state.skills.forEach(s => { if(s.name) zip.file('.claude/skills/'+s.name+'/SKILL.md', buildSkillFile(s)); });
+            // MCP
+            if (state.mcpServers.length > 0) zip.file('.mcp.json', JSON.stringify(buildMcpJson(), null, 2));
+            // Hook scripts
+            state.hooks.forEach(h => { if(h.script) zip.file('.claude/hooks/'+h.script.name, h.script.content); });
+            const blob = await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});
+            const name = (document.getElementById('projectName').value||'project').replace(/[^a-zA-Z0-9_-]/g,'_');
+            saveAs(blob, `claude-config-${name}.zip`);
+            showToast('Configuration exportee avec succes !', 'success');
+        } catch(e) {
+            console.error(e);
+            showToast('Erreur: '+e.message, 'error');
+        }
+    }
+
+    // ============================================================
+    // IMPORT ZIP
+    // ============================================================
+    async function importConfig(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        try {
+            const zip = await JSZip.loadAsync(file);
+            // CLAUDE.md
+            let mdFile = zip.file('CLAUDE.md') || zip.file('.claude/CLAUDE.md');
+            if (mdFile) {
+                document.getElementById('claudeMdContent').value = await mdFile.async('string');
+                if (zip.file('.claude/CLAUDE.md')) document.querySelector('input[name="claudeMdLocation"][value="dotclaude"]').checked = true;
+            }
+            // settings.json
+            const settingsFile = zip.file('.claude/settings.json');
+            if (settingsFile) {
+                const s = JSON.parse(await settingsFile.async('string'));
+                if (s.permissions?.allow) document.getElementById('allowRules').value = s.permissions.allow.join('\n');
+                if (s.permissions?.deny) document.getElementById('denyRules').value = s.permissions.deny.join('\n');
+                if (s.defaultMode) document.getElementById('permissionMode').value = s.defaultMode;
+                if (s.env) document.getElementById('envVars').value = Object.entries(s.env).map(([k,v])=>k+'='+v).join('\n');
+            }
+            // MCP
+            const mcpFile = zip.file('.mcp.json');
+            if (mcpFile) {
+                const m = JSON.parse(await mcpFile.async('string'));
+                if (m.mcpServers) {
+                    state.mcpServers = Object.entries(m.mcpServers).map(([name,cfg]) => ({
+                        name, type:cfg.type||'stdio', command:cfg.command||cfg.url||'',
+                        args: (cfg.args||[]).join(' '), env: cfg.env ? Object.entries(cfg.env).map(([k,v])=>k+'='+v).join('\n') : ''
+                    }));
+                }
+            }
+            // Commands
+            const cmdFiles = Object.keys(zip.files).filter(p=>p.startsWith('.claude/commands/')&&p.endsWith('.md'));
+            for (const path of cmdFiles) {
+                const content = await zip.file(path).async('string');
+                const name = path.replace('.claude/commands/','').replace('.md','');
+                const descMatch = content.match(/^---\s*\ndescription:\s*(.*)\n---/);
+                state.commands.push({ name, description: descMatch?descMatch[1]:'', content: content.replace(/^---[\s\S]*?---\s*\n\n?/,'') });
+            }
+            showToast('Configuration importee !', 'success');
+            renderAll(); updateFileTree(); updatePreview(); saveState();
+            // Auto-ouvrir l'audit apres import
+            setTimeout(() => openAudit(), 600);
+        } catch(e) {
+            showToast('Erreur import: '+e.message, 'error');
+        }
+        event.target.value = '';
+    }
+
+    // ============================================================
+    // AUDIT ENGINE
+    // ============================================================
+    function openAudit() {
+        const results = analyzeConfig();
+        renderAudit(results);
+        document.getElementById('auditOverlay').classList.add('open');
+        document.getElementById('auditDrawer').classList.add('open');
+    }
+    function closeAudit() {
+        document.getElementById('auditOverlay').classList.remove('open');
+        document.getElementById('auditDrawer').classList.remove('open');
+    }
+
+    function analyzeConfig() {
+        const tips = [];
+        const md = document.getElementById('claudeMdContent').value || '';
+        const allow = document.getElementById('allowRules').value.trim();
+        const deny = document.getElementById('denyRules').value.trim();
+        const env = document.getElementById('envVars').value.trim();
+        const mode = document.getElementById('permissionMode').value;
+
+        // ---- CLAUDE.md ----
+        if (!md.trim()) {
+            tips.push({ file:'CLAUDE.md', level:'error', title:'CLAUDE.md est vide', msg:'Sans CLAUDE.md, Claude Code n\'a aucune instruction sur votre projet. Ajoutez au minimum les commandes de build/test et le style de code.', fix:'Utilisez un template depuis l\'onglet General.' });
+        } else {
+            const lines = md.split('\n');
+            if (lines.length > 200) {
+                tips.push({ file:'CLAUDE.md', level:'warning', title:`CLAUDE.md trop long (${lines.length} lignes)`, msg:'Au-dela de 200 lignes, Claude Code adhere moins bien aux instructions. Le contenu est dilue.', fix:'Deplacez les instructions detaillees dans .claude/rules/ avec ciblage par path, et importez-les avec @chemin/fichier.' });
+            }
+            if (lines.length < 5) {
+                tips.push({ file:'CLAUDE.md', level:'warning', title:'CLAUDE.md tres court', msg:'Un CLAUDE.md minimaliste peut suffire mais vous passez a cote de beaucoup de valeur.', fix:'Ajoutez les sections: ## Build & Test, ## Code Style, ## Architecture, ## Regles.' });
+            }
+            if (!md.match(/##\s*(build|test|install|dev|run)/i)) {
+                tips.push({ file:'CLAUDE.md', level:'warning', title:'Pas de section Build/Test', msg:'Claude Code a besoin de savoir comment builder et tester votre projet pour etre autonome.', fix:'Ajoutez: ## Build & Test\n- Build: `npm run build`\n- Test: `npm test`' });
+            }
+            if (!md.match(/##\s*(style|code|convention|format)/i)) {
+                tips.push({ file:'CLAUDE.md', level:'info', title:'Pas de section Code Style', msg:'Definir un style de code aide Claude a produire du code coherent avec votre base existante.', fix:'Ajoutez: ## Code Style\n- Indentation, nommage, imports, framework preferences.' });
+            }
+            if (!md.match(/##\s*(architecture|structure|arborescence|dossier)/i)) {
+                tips.push({ file:'CLAUDE.md', level:'info', title:'Pas de section Architecture', msg:'Documenter l\'arborescence permet a Claude de placer les fichiers au bon endroit.', fix:'Ajoutez: ## Architecture\n- src/components/ : Composants\n- src/api/ : Endpoints' });
+            }
+            if (md.match(/@[\w./~-]+/)) {
+                tips.push({ file:'CLAUDE.md', level:'success', title:'Utilise les imports @fichier', msg:'Bonne pratique ! Les imports @chemin permettent de garder CLAUDE.md court en delegant les details.' });
+            }
+            if (md.match(/```/)) {
+                tips.push({ file:'CLAUDE.md', level:'info', title:'Contient des blocs de code', msg:'Les blocs de code dans CLAUDE.md sont utiles pour montrer des patterns, mais attention au budget de lignes.', fix:'Si les exemples sont longs, deplacez-les dans un fichier @examples.md importe.' });
+            }
+        }
+
+        // ---- SETTINGS ----
+        if (mode === 'bypassPermissions') {
+            tips.push({ file:'settings.json', level:'error', title:'Mode bypassPermissions actif', msg:'Ce mode desactive toutes les confirmations de securite. Claude peut executer n\'importe quelle commande sans demander.', fix:'Utilisez "default" ou "acceptEdits" pour un bon compromis securite/productivite.' });
+        }
+        if (mode === 'default' && !allow) {
+            tips.push({ file:'settings.json', level:'warning', title:'Pas de regles Allow', msg:'En mode "default" sans regles Allow, Claude demandera confirmation pour chaque outil. C\'est fastidieux.', fix:'Ajoutez les outils courants: Read, Glob, Grep, Bash(npm run *), Bash(git status), Bash(git diff *)' });
+        }
+        if (!deny) {
+            tips.push({ file:'settings.json', level:'warning', title:'Pas de regles Deny', msg:'Sans regles Deny, rien n\'empeche Claude d\'utiliser des commandes destructives.', fix:'Ajoutez au minimum: Bash(rm -rf *), Bash(curl * | bash), Bash(sudo *)' });
+        }
+        if (allow && allow.includes('Bash') && !allow.includes('Bash(')) {
+            tips.push({ file:'settings.json', level:'error', title:'Bash autorise sans restriction', msg:'Autoriser "Bash" sans pattern donne acces a TOUTES les commandes shell. C\'est dangereux.', fix:'Restreignez: Bash(npm run *), Bash(git *) au lieu de Bash tout court.' });
+        }
+        if (env && env.match(/(SECRET|PASSWORD|TOKEN|KEY)=(?!\$)/i)) {
+            tips.push({ file:'settings.json', level:'error', title:'Secrets en clair dans les env vars', msg:'Les variables d\'environnement dans settings.json sont commitees. Ne mettez jamais de secrets en clair.', fix:'Utilisez settings.local.json (non-commite) pour les secrets, ou des references: TOKEN=$TOKEN' });
+        }
+        if (!state.settings.localSettings && env) {
+            tips.push({ file:'settings.json', level:'info', title:'settings.local.json non active', msg:'Vous avez des env vars mais pas de settings.local.json. Les secrets devraient aller dans le fichier local.', fix:'Activez "Generer settings.local.json" dans l\'onglet Settings.' });
+        }
+
+        // ---- RULES ----
+        if (state.selectedPresets.size === 0 && state.customRules.length === 0) {
+            tips.push({ file:'rules/', level:'info', title:'Aucune regle configuree', msg:'Les rules sont le systeme le plus puissant de Claude Code : elles se chargent contextuellement selon les fichiers manipules.', fix:'Activez quelques presets (Securite OWASP, Tests obligatoires, TypeScript Strict) dans l\'onglet Rules.' });
+        }
+        const rulesWithoutPaths = state.customRules.filter(r => !r.paths);
+        if (rulesWithoutPaths.length > 0) {
+            tips.push({ file:'rules/', level:'warning', title:`${rulesWithoutPaths.length} regle(s) sans ciblage`, msg:'Les regles sans paths: se chargent inconditionnellement, ce qui augmente le contexte a chaque session.', fix:'Ajoutez un ciblage glob (ex: src/**/*.ts) pour que la regle ne se charge que lorsque Claude touche ces fichiers.' });
+        }
+        if (state.selectedPresets.has('security')) {
+            tips.push({ file:'rules/', level:'success', title:'Preset OWASP active', msg:'Les regles de securite seront appliquees automatiquement. Claude verifiera les vulnerabilites courantes.' });
+        }
+
+        // ---- COMMANDS / SKILLS ----
+        if (state.commands.length === 0 && state.skills.length === 0) {
+            tips.push({ file:'commands/', level:'info', title:'Aucune commande ni skill', msg:'Les commands/skills sont des raccourcis puissants (/commit, /review) qui standardisent les workflows de votre equipe.', fix:'Ajoutez au moins /commit et /review depuis les presets de l\'onglet Commands.' });
+        }
+        if (state.commands.length > 0 && state.skills.length === 0) {
+            tips.push({ file:'commands/', level:'info', title:'Commands legacy uniquement', msg:'Le systeme Skills (.claude/skills/<name>/SKILL.md) est plus puissant : il supporte le frontmatter (model, allowed-tools, context:fork).', fix:'Convertissez vos commands les plus complexes en Skills pour beneficier du frontmatter complet.' });
+        }
+        state.commands.forEach(c => {
+            if (c.content && !c.content.includes('$ARGUMENTS')) {
+                tips.push({ file:'commands/'+c.name+'.md', level:'info', title:`/${c.name} n'utilise pas $ARGUMENTS`, msg:'Sans $ARGUMENTS, la commande ne peut pas recevoir de parametres de l\'utilisateur.', fix:'Ajoutez $ARGUMENTS dans le prompt pour permettre: /' + c.name + ' mon-param' });
+            }
+        });
+        state.skills.forEach(s => {
+            if (!s.description) {
+                tips.push({ file:'skills/'+s.name, level:'warning', title:`Skill "${s.name}" sans description`, msg:'La description est lue par Claude pour decider quand utiliser le skill automatiquement.', fix:'Ajoutez une description claire: "Quand et pourquoi utiliser ce skill".' });
+            }
+        });
+
+        // ---- MCP ----
+        if (state.mcpServers.length === 0) {
+            tips.push({ file:'.mcp.json', level:'info', title:'Aucun serveur MCP', msg:'Les serveurs MCP donnent a Claude acces a des outils externes (GitHub, DB, recherche web) en temps reel.', fix:'Ajoutez au moins un serveur depuis les presets (GitHub, Context7 sont les plus populaires).' });
+        }
+        state.mcpServers.forEach(s => {
+            if (s.env && s.env.match(/(SECRET|PASSWORD|KEY|TOKEN)=[^$\n]/i)) {
+                tips.push({ file:'.mcp.json', level:'error', title:`Secret en clair dans ${s.name}`, msg:'Le fichier .mcp.json est commite. Utilisez des references $VAR_NAME au lieu de valeurs en dur.', fix:'Remplacez la valeur par $NOM_VARIABLE et definissez la variable dans votre shell ou settings.local.json.' });
+            }
+        });
+
+        // ---- HOOKS ----
+        if (state.hooks.length === 0 && state.selectedPresets.has('prettier')) {
+            tips.push({ file:'hooks', level:'info', title:'Preset Prettier sans hook de formatage', msg:'Vous avez la regle Prettier dans rules/ mais pas de hook PostToolUse pour lancer Prettier automatiquement.', fix:'Ajoutez le hook "Auto-format (Prettier)" dans l\'onglet Hooks pour un formatage vraiment automatique.' });
+        }
+        state.hooks.forEach(h => {
+            if (!h.command) {
+                tips.push({ file:'hooks', level:'warning', title:'Hook sans commande', msg:'Un hook sans commande ne fait rien.', fix:'Definissez la commande shell (ex: bash .claude/hooks/mon-script.sh).' });
+            }
+            if (h.command && !h.script && !h.command.includes('.sh') && h.event !== 'SessionStart') {
+                tips.push({ file:'hooks', level:'info', title:'Hook avec commande directe', msg:'Les hooks PostToolUse/PreToolUse recoivent du JSON sur stdin. Une commande directe (sans script) ne pourra pas lire le file_path.', fix:'Utilisez un script .sh qui parse le JSON stdin, ou les presets qui generent les scripts automatiquement.' });
+            }
+        });
+
+        // ---- GLOBAL SCORE ----
+        const errors = tips.filter(t=>t.level==='error').length;
+        const warnings = tips.filter(t=>t.level==='warning').length;
+        const infos = tips.filter(t=>t.level==='info').length;
+        const successes = tips.filter(t=>t.level==='success').length;
+        let score = 100 - (errors * 15) - (warnings * 5) - (infos * 1) + (successes * 3);
+        score = Math.max(0, Math.min(100, score));
+
+        return { tips, score, errors, warnings, infos, successes };
+    }
+
+    function renderAudit(r) {
+        // Score
+        const color = r.score >= 80 ? '#10b981' : r.score >= 50 ? '#f59e0b' : '#ef4444';
+        const label = r.score >= 80 ? 'Bonne config' : r.score >= 50 ? 'Ameliorable' : 'A corriger';
+        document.getElementById('auditScore').innerHTML = `
+            <svg class="score-ring" viewBox="0 0 80 80">
+                <circle cx="40" cy="40" r="34" fill="none" stroke="#343541" stroke-width="6"/>
+                <circle cx="40" cy="40" r="34" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round"
+                    stroke-dasharray="${2*Math.PI*34}" stroke-dashoffset="${2*Math.PI*34*(1-r.score/100)}" transform="rotate(-90 40 40)" style="transition:stroke-dashoffset 0.8s ease"/>
+                <text x="40" y="38" text-anchor="middle" fill="${color}" font-size="18" font-weight="700" font-family="Inter">${r.score}</text>
+                <text x="40" y="52" text-anchor="middle" fill="#8e8ea0" font-size="8" font-family="Inter">/100</text>
+            </svg>
+            <div>
+                <div class="text-sm font-semibold" style="color:${color}">${label}</div>
+                <div class="text-xs text-dark-500 mt-1">${r.errors} critique${r.errors>1?'s':''} &middot; ${r.warnings} amelioration${r.warnings>1?'s':''} &middot; ${r.infos} suggestion${r.infos>1?'s':''} &middot; ${r.successes} bonne${r.successes>1?'s':''} pratique${r.successes>1?'s':''}</div>
+            </div>`;
+
+        // Tips grouped by file
+        const byFile = {};
+        r.tips.forEach(t => { if(!byFile[t.file]) byFile[t.file]=[]; byFile[t.file].push(t); });
+
+        const levelIcon = { error:'&#x1f6a8;', warning:'&#x26a0;&#xfe0f;', info:'&#x1f4a1;', success:'&#x2705;' };
+        const levelColor = { error:'#ef4444', warning:'#f59e0b', info:'#3b82f6', success:'#10b981' };
+        const levelBg = { error:'rgba(239,68,68,0.15)', warning:'rgba(245,158,11,0.15)', info:'rgba(59,130,246,0.15)', success:'rgba(16,185,129,0.15)' };
+        const levelLabel = { error:'Critique', warning:'Amelioration', info:'Suggestion', success:'OK' };
+
+        let html = '';
+        for (const [file, tips] of Object.entries(byFile)) {
+            html += `<div class="mb-5">
+                <div class="text-xs font-semibold text-dark-400 uppercase tracking-wider mb-2 flex items-center gap-2">
+                    <span class="text-dark-600">&#x1f4c4;</span> ${esc(file)}
+                </div>`;
+            tips.forEach(t => {
+                html += `<div class="tip-card tip-${t.level}">
+                    <div class="flex items-start gap-2">
+                        <span class="text-sm">${levelIcon[t.level]}</span>
+                        <div class="flex-1">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="tip-tag" style="background:${levelBg[t.level]};color:${levelColor[t.level]}">${levelLabel[t.level]}</span>
+                                <span class="text-sm font-medium text-dark-200">${esc(t.title)}</span>
+                            </div>
+                            <p class="text-xs text-dark-400 leading-relaxed">${esc(t.msg)}</p>
+                            ${t.fix ? `<div class="mt-2 p-2 bg-dark-900/50 rounded text-xs text-dark-300 font-mono leading-relaxed">${esc(t.fix)}</div>` : ''}
+                        </div>
+                    </div>
+                </div>`;
+            });
+            html += `</div>`;
+        }
+
+        if (r.tips.length === 0) {
+            html = `<div class="text-center py-8"><div class="text-3xl mb-2">&#x2705;</div><div class="text-sm text-dark-300">Configuration parfaite ! Aucune suggestion.</div></div>`;
+        }
+
+        document.getElementById('auditResults').innerHTML = html;
+    }
+
+    // ============================================================
+    // LISTENERS
+    // ============================================================
+    ['claudeMdContent','projectName','allowRules','denyRules','envVars'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => { updatePreview(); saveState(); });
+    });
+    document.getElementById('permissionMode').addEventListener('change', () => { updatePreview(); saveState(); });
+    document.querySelectorAll('input[name="claudeMdLocation"]').forEach(r => r.addEventListener('change', () => { updateFileTree(); updatePreview(); saveState(); }));
+
+    // ============================================================
+    // INIT
+    // ============================================================
+    function renderAll() {
+        initRulesPresets(); renderCustomRules(); renderCommands(); renderSkills(); renderMCPServers(); renderHooks();
+        // Restore toggle states
+        document.querySelectorAll('.toggle-switch[data-setting]').forEach(el => {
+            const key = el.dataset.setting;
+            if (state.settings[key]) el.classList.add('active'); else el.classList.remove('active');
+        });
+    }
+
+    function init() {
+        loadState();
+        renderAll();
+        updateFileTree(); updatePreview();
+        // Set default template only if empty
+        if (!document.getElementById('claudeMdContent').value) loadClaudeMdTemplate('minimal');
+        // Welcome fullwidth
+        document.querySelector('.main-content').classList.add('welcome-fullwidth');
+        document.querySelector('.preview-panel').style.display = 'none';
+    }
+
+    init();
+    </script>
+</body>
+</html>
