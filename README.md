@@ -193,7 +193,7 @@ Les contributions sont bienvenues. Points d'amelioration identifies :
 
 ## Licence
 
-MIT - Gregory Le Terte
+MIT - [Gregory Le Terte](https://gregory.leterte.fr)
 
 ---
 
